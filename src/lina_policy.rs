@@ -183,7 +183,6 @@ const BUILTIN_SETTINGS: &[(&str, &str)] = &[
     ("hide-proxy-settings", "Y"),
     ("hide-websocket-settings", "Y"),
     ("hide-remote-printer-settings", "Y"),
-    ("hide-stop-service", "Y"),
     ("hide-powered-by-me", "Y"),
     ("disable-change-permanent-password", "Y"),
     ("disable-change-id", "Y"),
@@ -193,6 +192,19 @@ const BUILTIN_SETTINGS: &[(&str, &str)] = &[
     ("allow-logon-screen-password", "N"),
     ("allow-command-line-settings-when-settings-disabled", "N"),
 ];
+
+/// Desktop only: no "Stop service" in the Windows tray and settings. On
+/// Android the same option hides the Stop button, the Screen Capture row and
+/// the floating window's Stop item, the only ways to stop sharing (desk-01).
+const DESKTOP_BUILTIN_SETTINGS: &[(&str, &str)] = &[("hide-stop-service", "Y")];
+
+fn builtin_settings(android: bool) -> Vec<(&'static str, &'static str)> {
+    let mut values = BUILTIN_SETTINGS.to_vec();
+    if !android {
+        values.extend_from_slice(DESKTOP_BUILTIN_SETTINGS);
+    }
+    values
+}
 
 static APPLY: Once = Once::new();
 
@@ -228,7 +240,10 @@ pub fn apply() {
             // Client: only receives help; no "connect to another PC".
             put(&config::HARD_SETTINGS, &[("conn-type", "incoming")]);
         }
-        put(&config::BUILTIN_SETTINGS, BUILTIN_SETTINGS);
+        put(
+            &config::BUILTIN_SETTINGS,
+            &builtin_settings(cfg!(target_os = "android")),
+        );
         install_panic_hook();
     });
 }
@@ -617,6 +632,23 @@ mod tests {
             assert_eq!(table(&config::OVERWRITE_SETTINGS, key).as_deref(), Some("N"), "{key}");
             assert_eq!(table(&config::DEFAULT_SETTINGS, key), None, "{key} has no default to fall back to");
         }
+    }
+
+    // desk-01: on the phone the person can stop sharing; on Windows the tray
+    // and settings still have no "Stop service".
+    #[test]
+    fn phone_keeps_stop_sharing_desktop_hides_stop_service() {
+        let hides_stop = |android: bool| {
+            builtin_settings(android).contains(&("hide-stop-service", "Y"))
+        };
+        assert!(!hides_stop(true), "Android must keep Stop");
+        assert!(hides_stop(false), "Windows hides Stop service");
+        // Every other UI switch is the same on both.
+        for pair in BUILTIN_SETTINGS {
+            assert!(builtin_settings(true).contains(pair), "{pair:?}");
+        }
+        apply();
+        assert_eq!(builtin("hide-stop-service") == "Y", !cfg!(target_os = "android"));
     }
 
     // desk-2: the line the Lina app reads, and the only file the variable may name.

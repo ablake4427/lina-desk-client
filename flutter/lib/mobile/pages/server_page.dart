@@ -567,7 +567,8 @@ class _PermissionCheckerState extends State<PermissionChecker> {
                               MaterialStateProperty.all(Colors.red)),
                       icon: const Icon(Icons.stop),
                       onPressed: serverModel.toggleService,
-                      label: Text(translate("Stop service")))
+                      // Lina Desk: pairs with "Start sharing" (desk-01).
+                      label: const Text("Stop sharing"))
                   .marginOnly(bottom: 8)
               : SizedBox.shrink(),
           if (!hideStopService || !serverModel.mediaOk)
