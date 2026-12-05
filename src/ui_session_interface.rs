@@ -50,6 +50,7 @@ use crate::client::{
 use crate::common::GrabState;
 use crate::keyboard;
 use crate::{client::Data, client::Interface};
+use crate::lina_policy::session_report::Extra;
 
 #[cfg(any(target_os = "android", target_os = "ios", test))]
 #[path = "platform/mobile_wheel.rs"]
@@ -1435,13 +1436,20 @@ impl<T: InvokeUiSession> Session<T> {
 
     pub fn close(&self) {
         // Lina Desk operator: the owner closed this session's window.
-        self.lina_report("closed", None);
+        self.lina_report("closed", Extra::None);
         self.send(Data::Close);
+    }
+
+    /// Lina Desk operator: the window's own decision after an error message (it reconnects by
+    /// itself, or it stops and waits for the owner), from where the window makes it
+    /// (`FfiModel.handleMsgBox`, through `session_lina_report_retry`).
+    pub fn lina_report_retry(&self, retry: bool) {
+        self.lina_report("retry", Extra::Retry(retry));
     }
 
     /// Lina Desk operator: one session event for the Lina app that opened this helper
     /// (`lina_policy::session_report`; does nothing unless that app asked for it).
-    fn lina_report(&self, event: &str, msgbox: Option<(&str, &str, &str, bool)>) {
+    fn lina_report(&self, event: &'static str, extra: Extra) {
         if !crate::lina_policy::session_report::enabled() {
             return;
         }
@@ -1455,7 +1463,7 @@ impl<T: InvokeUiSession> Session<T> {
             ConnType::TERMINAL => "shell",
             _ => "other",
         };
-        crate::lina_policy::session_report::write(&id, kind, event, msgbox);
+        crate::lina_policy::session_report::write(&id, kind, event, extra);
     }
 
     pub fn continue_insecure_connection(&self, continue_insecure: bool) {
@@ -1831,7 +1839,12 @@ impl<T: InvokeUiSession> Interface for Session<T> {
         let received = self.lc.read().unwrap().received;
         let retry_for_relay = direct == Some(true) && !received;
         let retry = check_if_retry(msgtype, title, text, retry_for_relay);
-        self.lina_report("msgbox", Some((msgtype, title, text, retry)));
+        // Lina Desk operator: a fixed code for a message that matters to the session, never its text.
+        if crate::lina_policy::session_report::enabled() {
+            if let Some(code) = crate::lina_policy::session_report::message_code(msgtype, title, text) {
+                self.lina_report("message", Extra::Code(code));
+            }
+        }
         self.ui_handler.msgbox(msgtype, title, text, link, retry);
     }
 
@@ -1903,7 +1916,7 @@ impl<T: InvokeUiSession> Interface for Session<T> {
                 "",
             );
         }
-        self.lina_report("connected", None);
+        self.lina_report("connected", Extra::None);
         self.on_connected(self.lc.read().unwrap().conn_type);
         #[cfg(windows)]
         {
@@ -2000,7 +2013,7 @@ impl<T: InvokeUiSession> Session<T> {
 #[tokio::main(flavor = "current_thread")]
 pub async fn io_loop<T: InvokeUiSession>(handler: Session<T>, round: u32) {
     // Lina Desk operator: a connection attempt starts (the first one, or a reconnect).
-    handler.lina_report("connecting", None);
+    handler.lina_report("connecting", Extra::None);
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let (sender, receiver) = mpsc::unbounded_channel::<Data>();
     #[cfg(not(any(target_os = "android", target_os = "ios")))]

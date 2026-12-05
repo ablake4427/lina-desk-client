@@ -75,7 +75,7 @@ jobs:
         run: |
           cd flutter
           flutter pub get
-          flutter analyze --no-fatal-infos --no-fatal-warnings lib/lina_desk lib/common.dart lib/desktop/pages/desktop_home_page.dart lib/desktop/pages/server_page.dart lib/desktop/pages/desktop_setting_page.dart lib/mobile/pages/server_page.dart lib/mobile/pages/settings_page.dart lib/mobile/pages/home_page.dart lib/consts.dart lib/main.dart lib/common/widgets/toolbar.dart lib/common/widgets/setting_widgets.dart lib/common/widgets/peer_card.dart lib/desktop/widgets/remote_toolbar.dart lib/mobile/pages/remote_page.dart
+          flutter analyze --no-fatal-infos --no-fatal-warnings lib/lina_desk lib/common.dart lib/desktop/pages/desktop_home_page.dart lib/desktop/pages/server_page.dart lib/desktop/pages/desktop_setting_page.dart lib/mobile/pages/server_page.dart lib/mobile/pages/settings_page.dart lib/mobile/pages/home_page.dart lib/consts.dart lib/main.dart lib/models/model.dart lib/common/widgets/toolbar.dart lib/common/widgets/setting_widgets.dart lib/common/widgets/peer_card.dart lib/desktop/widgets/remote_toolbar.dart lib/mobile/pages/remote_page.dart
 
   build-windows:
     name: windows x64 (${{ matrix.variant.name }})
@@ -194,8 +194,8 @@ jobs:
           echo "$out" | tail -n 40
           passed=$(echo "$out" | awk '/^test result: ok\. [0-9]+ passed/ { n += $4 } END { print n+0 }')
           echo "lina_policy: $passed tests passed"
-          if [ "$passed" -lt 10 ]; then
-            echo "::error::lina_policy ran $passed tests, expected 10: a test was renamed or removed"
+          if [ "$passed" -lt 11 ]; then
+            echo "::error::lina_policy ran $passed tests, expected 11: a test was renamed or removed"
             exit 1
           fi
 

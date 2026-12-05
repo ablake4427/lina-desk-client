@@ -363,15 +363,19 @@ pub mod transport {
 /// The Lina app starts the operator helper with `LINA_DESK_STATE_FILE` set to a file it owns
 /// (named `helper-state.jsonl`, in a folder that exists) and removes that file before each
 /// launch. The session code then appends one JSON line per event, so a program can read it:
-/// - `connecting`: a connection attempt starts (also each automatic reconnect);
-/// - `msgbox`: the session window shows a message, with its stock type, title and text
-///   (the same words the window shows) and whether the window reconnects by itself;
+/// - `connecting`: a connection attempt starts (the first one, and each reconnect);
+/// - `message` with a `code` from `message_code`: the session window shows a message that
+///   matters to the session (waiting for Allow, reconnecting by itself, why it cannot go on);
+/// - `retry` with `retry`: the window's own decision after an error message, made in its
+///   Dart code (`FfiModel.handleMsgBox` in `flutter/lib/models/model.dart`, where
+///   `shouldAutoRetryOnOffline` and the `hasRetry` of the message decide), reported from there;
 /// - `connected`: the session is up;
 /// - `closed`: the owner closed the session window.
 ///
-/// Each line carries the time, the client ID and what was opened (screen, files, shell).
-/// Nothing else: no screen, input, clipboard, file or command content. The client build never
-/// writes, and the operator writes nothing when the variable is not set or names anything else.
+/// Each line carries the time, the client ID and what was opened (screen, files, shell), and
+/// only fixed words: never a message's own text, which the other side can choose, and nothing
+/// about the features that are always off. The client build never writes, and the operator
+/// writes nothing when the variable is not set or names anything else.
 pub mod session_report {
     use hbb_common::{log, serde_json};
     use std::{
@@ -384,11 +388,19 @@ pub mod session_report {
     pub const ENV_VAR: &str = "LINA_DESK_STATE_FILE";
     /// The only file name accepted, so the variable cannot point the helper at another file.
     pub const FILE_NAME: &str = "helper-state.jsonl";
-    /// Message texts are short stock strings; a longer one (an OS error) is cut.
-    const MAX_TEXT_CHARS: usize = 200;
+    /// The client ID is what the owner connected to; a longer one is cut.
+    const MAX_ID_CHARS: usize = 64;
     /// The Lina app removes the file before each launch; a session that keeps reconnecting for
     /// hours starts the file over instead of growing it without end.
     const MAX_FILE_BYTES: u64 = 256 * 1024;
+
+    /// What one line adds to the time, ID, kind and event.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Extra {
+        None,
+        Code(&'static str),
+        Retry(bool),
+    }
 
     fn target() -> Option<&'static PathBuf> {
         static TARGET: OnceLock<Option<PathBuf>> = OnceLock::new();
@@ -420,27 +432,61 @@ pub mod session_report {
         target().is_some()
     }
 
-    /// One line, without the newline. `msgbox` is (type, title, text, reconnects by itself).
-    pub fn line(
-        at_ms: i64,
-        id: &str,
-        kind: &str,
-        event: &str,
-        msgbox: Option<(&str, &str, &str, bool)>,
-    ) -> String {
+    /// A message the session window shows -> the fixed code the Lina app reads, or None for a
+    /// message that does not change what the session is (information, the picture arriving,
+    /// privacy mode, elevation, any other message). The texts are the fork's own stock words
+    /// (src/client.rs, src/server/connection.rs); the message's text is never written.
+    /// - `waiting`: the client is asked to press Allow;
+    /// - `retrying`: the window reconnects by itself, always (the `restarting` types);
+    /// - `direct-failed`: the direct path failed and the window asks the owner what to do;
+    /// - an ending code for an error box; whether the window then retries is its own `retry` line:
+    ///   `closed-by-peer`, `offline`, `unknown-id`, `no-server`, `shell-refused`,
+    ///   `files-refused`, `no-user`, or `error` for any other.
+    pub fn message_code(msgtype: &str, title: &str, text: &str) -> Option<&'static str> {
+        match msgtype {
+            "wait-remote-accept-nook" => Some("waiting"),
+            "restarting" | "restarting-show" => Some("retrying"),
+            "relay-hint" | "relay-hint2" => Some("direct-failed"),
+            "error" if matches!(title, "Connection Error" | "Login Error" | "Error") => {
+                let t = text.to_lowercase();
+                Some(if t.contains("closed manually by the peer") {
+                    "closed-by-peer"
+                } else if t.contains("remote desktop is offline") || t == "offline" {
+                    "offline"
+                } else if t.contains("id does not exist") {
+                    "unknown-id"
+                } else if t.contains("failed to connect to rendezvous server") {
+                    "no-server"
+                } else if t.contains("no permission of terminal")
+                    || t.contains("terminal service user mismatch")
+                {
+                    "shell-refused"
+                } else if t.contains("no permission of file transfer") {
+                    "files-refused"
+                } else if t.contains("no active console user logged on") {
+                    "no-user"
+                } else {
+                    "error"
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// One line, without the newline.
+    pub fn line(at_ms: i64, id: &str, kind: &'static str, event: &'static str, extra: Extra) -> String {
+        let id: String = id.chars().take(MAX_ID_CHARS).collect();
         let mut value = serde_json::json!({ "t": at_ms, "id": id, "kind": kind, "event": event });
-        if let Some((msgtype, title, text, retry)) = msgbox {
-            let text: String = text.chars().take(MAX_TEXT_CHARS).collect();
-            value["type"] = msgtype.into();
-            value["title"] = title.into();
-            value["text"] = text.into();
-            value["retry"] = retry.into();
+        match extra {
+            Extra::None => {}
+            Extra::Code(code) => value["code"] = code.into(),
+            Extra::Retry(retry) => value["retry"] = retry.into(),
         }
         value.to_string()
     }
 
     /// Append one event, when this run reports. Never fails the session.
-    pub fn write(id: &str, kind: &str, event: &str, msgbox: Option<(&str, &str, &str, bool)>) {
+    pub fn write(id: &str, kind: &'static str, event: &'static str, extra: Extra) {
         let Some(path) = target() else {
             return;
         };
@@ -452,7 +498,7 @@ pub mod session_report {
             id,
             kind,
             event,
-            msgbox,
+            extra,
         );
         text.push('\n');
         // One write per line, so the reader never sees half of one unless it reads mid-write
@@ -576,26 +622,65 @@ mod tests {
     // desk-2: the line the Lina app reads, and the only file the variable may name.
     #[test]
     fn session_report_lines_carry_only_the_event() {
-        let l = session_report::line(1_700_000_000_000, "482913507", "screen", "connecting", None);
+        use session_report::{line, Extra};
+        let l = line(1_700_000_000_000, "482913507", "screen", "connecting", Extra::None);
         let v: hbb_common::serde_json::Value = hbb_common::serde_json::from_str(&l).unwrap();
         assert_eq!(v["t"], 1_700_000_000_000i64);
         assert_eq!(v["id"], "482913507");
         assert_eq!(v["kind"], "screen");
         assert_eq!(v["event"], "connecting");
-        assert!(v.get("text").is_none());
-        assert!(!l.contains('\n'));
-        let long = "x".repeat(500);
-        let l = session_report::line(1, "482913507", "shell", "msgbox", Some(("error", "Connection Error", &long, true)));
+        assert_eq!(v.as_object().unwrap().len(), 4, "nothing else");
+        assert!(!l.contains('
+'));
+        let v: hbb_common::serde_json::Value =
+            hbb_common::serde_json::from_str(&line(1, "482913507", "shell", "message", Extra::Code("offline"))).unwrap();
+        assert_eq!(v["code"], "offline");
+        assert_eq!(v.as_object().unwrap().len(), 5);
+        let v: hbb_common::serde_json::Value =
+            hbb_common::serde_json::from_str(&line(1, "482913507", "files", "retry", Extra::Retry(false))).unwrap();
+        assert_eq!(v["retry"], false);
+        // the ID is capped and stays one line of valid JSON whatever it holds
+        let l = line(1, &format!("a\"b
+{}", "9".repeat(500)), "files", "closed", Extra::None);
+        assert!(!l.contains('
+'));
         let v: hbb_common::serde_json::Value = hbb_common::serde_json::from_str(&l).unwrap();
-        assert_eq!(v["type"], "error");
-        assert_eq!(v["title"], "Connection Error");
-        assert_eq!(v["text"].as_str().unwrap().chars().count(), 200);
-        assert_eq!(v["retry"], true);
-        // a text with quotes and a newline stays one line of valid JSON
-        let l = session_report::line(1, "a\"b", "files", "msgbox", Some(("error", "t", "line1\nline2 \"q\"", false)));
-        assert!(!l.contains('\n'));
-        let v: hbb_common::serde_json::Value = hbb_common::serde_json::from_str(&l).unwrap();
-        assert_eq!(v["text"], "line1\nline2 \"q\"");
+        assert_eq!(v["id"].as_str().unwrap().chars().count(), 64);
+    }
+
+    // desk-2, review: only fixed codes leave the helper. A message's own text (which the other
+    // side can choose), privacy mode, elevation and every other message are never written.
+    #[test]
+    fn session_report_writes_fixed_codes_only() {
+        use session_report::message_code as code;
+        assert_eq!(code("wait-remote-accept-nook", "Prompt", "Please wait for the remote side to accept your session request..."), Some("waiting"));
+        assert_eq!(code("restarting-show", "Connecting...", "Connection in progress. Please wait."), Some("retrying"));
+        assert_eq!(code("restarting", "Restarting remote device", "x"), Some("retrying"));
+        assert_eq!(code("relay-hint", "Connection Error", "deadline has elapsed"), Some("direct-failed"));
+        assert_eq!(code("relay-hint2", "Connection Error", "os error 10054"), Some("direct-failed"));
+        assert_eq!(code("error", "Connection Error", "Closed manually by the peer"), Some("closed-by-peer"));
+        assert_eq!(code("error", "Connection Error", "Remote desktop is offline"), Some("offline"));
+        assert_eq!(code("error", "Login Error", "Offline"), Some("offline"));
+        assert_eq!(code("error", "Connection Error", "ID does not exist"), Some("unknown-id"));
+        assert_eq!(code("error", "Connection Error", "Failed to connect to rendezvous server: timeout"), Some("no-server"));
+        assert_eq!(code("error", "Login Error", "No permission of terminal"), Some("shell-refused"));
+        assert_eq!(code("error", "Login Error", "No permission of file transfer"), Some("files-refused"));
+        assert_eq!(code("error", "Error", "No active console user logged on, please connect and logon first."), Some("no-user"));
+        assert_eq!(code("error", "Connection Error", "Reset by the peer"), Some("error"));
+        assert_eq!(code("error", "Connection Error", &"any text the peer chose ".repeat(1000)), Some("error"));
+        for (t, ti, tx) in [
+            ("custom-error", "Privacy mode", "Unsupported"),
+            ("custom-nocancel", "Privacy mode", "Enter privacy mode"),
+            ("error", "Privacy mode", "Peer denied"),
+            ("elevation-error", "Elevation Error", "x"),
+            ("wait-uac", "", ""),
+            ("on-uac", "Prompt", "x"),
+            ("success", "Successful", "Connected, waiting for image..."),
+            ("info", "Connection Error", "Remote desktop is offline"),
+            ("error", "Anything the peer chose", "Closed manually by the peer"),
+        ] {
+            assert_eq!(code(t, ti, tx), None, "{t} / {ti}");
+        }
     }
 
     #[test]

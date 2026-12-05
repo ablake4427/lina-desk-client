@@ -236,6 +236,12 @@ class RustdeskImpl {
     return Future(() => js.context.callMethod('setByName', ['session_close']));
   }
 
+  // Lina Desk: the session report is for the Windows operator helper only.
+  Future<void> sessionLinaReportRetry(
+      {required UuidValue sessionId, required bool retry, dynamic hint}) {
+    return Future.value();
+  }
+
   Future<void> sessionRefresh(
       {required UuidValue sessionId, required int display, dynamic hint}) {
     return Future(() => js.context.callMethod('setByName', ['refresh']));

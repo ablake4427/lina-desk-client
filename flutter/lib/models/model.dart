@@ -971,6 +971,12 @@ class FfiModel with ChangeNotifier {
       if (!hasRetry) {
         hasRetry = shouldAutoRetryOnOffline(type, title, text);
       }
+      // Lina Desk operator: this is where the window decides whether an error ends the
+      // session or it reconnects by itself; the Lina app that opened it reads exactly this
+      // (a no-op unless that app asked for the session report).
+      if (type == 'error') {
+        bind.sessionLinaReportRetry(sessionId: sessionId, retry: hasRetry);
+      }
       showMsgBox(sessionId, type, title, text, link, hasRetry, dialogManager);
     }
   }

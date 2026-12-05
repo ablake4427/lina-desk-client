@@ -310,6 +310,15 @@ pub fn session_close(session_id: SessionID) {
     }
 }
 
+/// Lina Desk operator: the session window's own decision after an error message (true: it
+/// reconnects by itself; false: it stops and waits for the owner). Written to the Lina app's
+/// session report only (`lina_policy::session_report`); does nothing otherwise.
+pub fn session_lina_report_retry(session_id: SessionID, retry: bool) {
+    if let Some(session) = sessions::get_session_by_session_id(&session_id) {
+        session.lina_report_retry(retry);
+    }
+}
+
 pub fn session_refresh(session_id: SessionID, display: usize) {
     if let Some(session) = sessions::get_session_by_session_id(&session_id) {
         session.refresh_video(display as _);
