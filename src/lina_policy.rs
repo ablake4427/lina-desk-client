@@ -630,8 +630,7 @@ mod tests {
         assert_eq!(v["kind"], "screen");
         assert_eq!(v["event"], "connecting");
         assert_eq!(v.as_object().unwrap().len(), 4, "nothing else");
-        assert!(!l.contains('
-'));
+        assert!(!l.contains('\n'));
         let v: hbb_common::serde_json::Value =
             hbb_common::serde_json::from_str(&line(1, "482913507", "shell", "message", Extra::Code("offline"))).unwrap();
         assert_eq!(v["code"], "offline");
@@ -640,10 +639,8 @@ mod tests {
             hbb_common::serde_json::from_str(&line(1, "482913507", "files", "retry", Extra::Retry(false))).unwrap();
         assert_eq!(v["retry"], false);
         // the ID is capped and stays one line of valid JSON whatever it holds
-        let l = line(1, &format!("a\"b
-{}", "9".repeat(500)), "files", "closed", Extra::None);
-        assert!(!l.contains('
-'));
+        let l = line(1, &format!("a\"b\n{}", "9".repeat(500)), "files", "closed", Extra::None);
+        assert!(!l.contains('\n'));
         let v: hbb_common::serde_json::Value = hbb_common::serde_json::from_str(&l).unwrap();
         assert_eq!(v["id"].as_str().unwrap().chars().count(), 64);
     }
