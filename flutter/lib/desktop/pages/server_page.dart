@@ -372,7 +372,7 @@ Widget buildConnectionCard(Client client) {
         if (!client.authorized && !client.disconnected)
           const LinaWarning().marginSymmetric(horizontal: 5.0),
         if (client.type_() == ClientType.terminal && !client.disconnected)
-          const _LinaShellNote(),
+          _LinaShellNote(asking: !client.authorized),
         client.type_() == ClientType.file ||
                 client.type_() == ClientType.portForward ||
                 client.type_() == ClientType.terminal ||
@@ -570,15 +570,28 @@ class _CmHeaderState extends State<_CmHeader>
   @override
   bool get wantKeepAlive => true;
 
+  // Lina Desk (desk-05): the line follows the session, not only the request.
   String _requestText() {
+    if (client.disconnected) {
+      return client.authorized
+          ? "The session on this PC has ended"
+          : "The request has ended";
+    }
+    final asking = !client.authorized;
     switch (client.type_()) {
       case ClientType.terminal:
-        return "Someone wants to run commands (Shell) on this PC";
+        return asking
+            ? "Someone wants to run commands (Shell) on this PC"
+            : "Someone is running commands (Shell) on this PC";
       case ClientType.file:
-        return "Someone wants to send and receive files";
+        return asking
+            ? "Someone wants to send and receive files"
+            : "Someone can send and receive files on this PC";
       // Lina Desk: a camera request is refused before anyone is asked.
       default:
-        return "Someone wants to connect to this PC";
+        return asking
+            ? "Someone wants to connect to this PC"
+            : "Someone is connected to this PC";
     }
   }
 
@@ -1667,9 +1680,12 @@ class _LinaAdminAsk extends StatelessWidget {
   }
 }
 
-/// Lina Desk: what a Shell request means, shown on Shell request cards.
+/// Lina Desk: what a Shell request means, shown on Shell request cards. The
+/// "Allow only if" advice is for the request; a live Shell only says how to
+/// stop it (desk-05).
 class _LinaShellNote extends StatelessWidget {
-  const _LinaShellNote({Key? key}) : super(key: key);
+  final bool asking;
+  const _LinaShellNote({Key? key, required this.asking}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
@@ -1695,18 +1711,20 @@ class _LinaShellNote extends StatelessWidget {
             child: const Icon(Icons.terminal, size: 17, color: LinaDesk.warn),
           ),
           const SizedBox(width: 10),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text("Run commands (Shell)",
+                const Text("Run commands (Shell)",
                     style: TextStyle(
                         color: LinaDesk.text,
                         fontSize: 13,
                         fontWeight: FontWeight.w600)),
                 Text(
-                    "Your helper can type commands on this PC with your Windows account. Allow only if you asked for this. End stops it.",
-                    style: TextStyle(color: LinaDesk.muted, fontSize: 11)),
+                    asking
+                        ? "Your helper can type commands on this PC with your Windows account. Allow only if you asked for this. End stops it."
+                        : "Your helper can type commands on this PC with your Windows account. End stops it.",
+                    style: const TextStyle(color: LinaDesk.muted, fontSize: 11)),
               ],
             ),
           ),
