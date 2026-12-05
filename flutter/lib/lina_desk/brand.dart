@@ -21,6 +21,9 @@ class LinaDesk {
   static const String scamWarning =
       'Only allow if you called this helper yourself. Xcode technologies SRL never calls you first.';
   static const String notSharingTitle = 'Not sharing yet';
+  // Allow was pressed for a screen request while the screen is not shared.
+  static const String shareScreenFirst =
+      'Your screen is not shared. Allow screen sharing, then press Allow again.';
   static const String startSharingTip =
       'Tap Start sharing when your helper asks for your ID.';
   // Shown before Android's "Display over other apps" page opens, so the jump

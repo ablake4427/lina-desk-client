@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/lina_desk/brand.dart';
 import 'package:flutter_hbb/main.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
@@ -55,6 +56,11 @@ class ServerModel with ChangeNotifier {
   bool get isStart => _isStart;
 
   bool get mediaOk => _mediaOk;
+
+  /// Lina Desk (desk-02): sharing means the service runs AND Android lets it
+  /// capture the screen. Android can stop the capture on its own (its "Stop
+  /// sharing" chip, or the system) while the service keeps running.
+  bool get isSharing => _isStart && _mediaOk;
 
   bool get inputOk => _inputOk;
 
@@ -375,6 +381,12 @@ class ServerModel with ChangeNotifier {
 
   /// Toggle the screen sharing service.
   toggleService() async {
+    if (isAndroid && _isStart && !_mediaOk) {
+      // Lina Desk (desk-02): the service runs but Android stopped the screen
+      // capture. Ask for the screen again; there is nothing to stop.
+      await parent.target?.invokeMethod("init_service");
+      return;
+    }
     if (_isStart) {
       final res = await parent.target?.dialogManager
           .show<bool>((setState, close, context) {
@@ -640,6 +652,17 @@ class ServerModel with ChangeNotifier {
   }
 
   void sendLoginResponse(Client client, bool res) async {
+    if (res &&
+        isAndroid &&
+        !client.isFileTransfer &&
+        !client.isTerminal &&
+        !_mediaOk) {
+      // Lina Desk (desk-02): allowing now would give the helper a session with
+      // no picture. The request stays; ask for the screen first.
+      showToast(LinaDesk.shareScreenFirst);
+      toggleService();
+      return;
+    }
     if (res) {
       bind.cmLoginRes(connId: client.id, res: res);
       if (!client.isFileTransfer && !client.isTerminal) {

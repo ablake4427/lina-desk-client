@@ -211,7 +211,9 @@ class _ServerPageState extends State<ServerPage> {
                       mainAxisAlignment: MainAxisAlignment.start,
                       children: [
                         buildPresetPasswordWarningMobile(),
-                        gFFI.serverModel.isStart
+                        // Lina Desk (desk-02): "Ready" only while the screen
+                        // is really shared.
+                        gFFI.serverModel.isSharing
                             ? ServerInfo()
                             : ServiceNotRunningNotification(),
                         const ConnectionManager(),
