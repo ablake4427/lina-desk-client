@@ -75,7 +75,7 @@ jobs:
         run: |
           cd flutter
           flutter pub get
-          flutter analyze --no-fatal-infos --no-fatal-warnings lib/lina_desk lib/common.dart lib/desktop/pages/desktop_home_page.dart lib/desktop/pages/server_page.dart lib/desktop/pages/desktop_setting_page.dart lib/mobile/pages/server_page.dart lib/mobile/pages/settings_page.dart lib/mobile/pages/home_page.dart lib/consts.dart lib/main.dart lib/common/widgets/toolbar.dart lib/common/widgets/peer_card.dart lib/desktop/widgets/remote_toolbar.dart lib/mobile/pages/remote_page.dart
+          flutter analyze --no-fatal-infos --no-fatal-warnings lib/lina_desk lib/common.dart lib/desktop/pages/desktop_home_page.dart lib/desktop/pages/server_page.dart lib/desktop/pages/desktop_setting_page.dart lib/mobile/pages/server_page.dart lib/mobile/pages/settings_page.dart lib/mobile/pages/home_page.dart lib/consts.dart lib/main.dart lib/common/widgets/toolbar.dart lib/common/widgets/setting_widgets.dart lib/common/widgets/peer_card.dart lib/desktop/widgets/remote_toolbar.dart lib/mobile/pages/remote_page.dart
 
   build-windows:
     name: windows x64 (${{ matrix.variant.name }})
@@ -181,6 +181,23 @@ jobs:
           # Same convention as RustDesk custom clients: the program is named after the app.
           mv ./linadesk/rustdesk.exe ./linadesk/${{ matrix.variant.exe }}.exe
           Get-ChildItem ./linadesk
+
+      # The Lina Desk policy and session-state tests (src/lina_policy.rs), built with this job's
+      # own features and variant (LINA_DESK_VARIANT is set for the job, so the operator run checks
+      # the operator values). The release dependencies are already built by the step above.
+      # A cargo test filter that matches nothing passes, so the count is checked too.
+      - name: Test the Lina Desk policy
+        shell: bash
+        run: |
+          FEATURES=$(python3 ./build.py --portable --flutter --skip-portable-pack --hwcodec --vram --print-features)
+          out=$(cargo test --locked --release --lib --features "$FEATURES" lina_policy:: 2>&1) || { echo "$out"; echo "::error::lina_policy tests failed"; exit 1; }
+          echo "$out" | tail -n 40
+          passed=$(echo "$out" | awk '/^test result: ok\. [0-9]+ passed/ { n += $4 } END { print n+0 }')
+          echo "lina_policy: $passed tests passed"
+          if [ "$passed" -lt 10 ]; then
+            echo "::error::lina_policy ran $passed tests, expected 10: a test was renamed or removed"
+            exit 1
+          fi
 
       - name: Pack ${{ matrix.variant.out }}
         shell: bash

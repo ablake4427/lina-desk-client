@@ -1434,7 +1434,28 @@ impl<T: InvokeUiSession> Session<T> {
     }
 
     pub fn close(&self) {
+        // Lina Desk operator: the owner closed this session's window.
+        self.lina_report("closed", None);
         self.send(Data::Close);
+    }
+
+    /// Lina Desk operator: one session event for the Lina app that opened this helper
+    /// (`lina_policy::session_report`; does nothing unless that app asked for it).
+    fn lina_report(&self, event: &str, msgbox: Option<(&str, &str, &str, bool)>) {
+        if !crate::lina_policy::session_report::enabled() {
+            return;
+        }
+        let (id, conn_type) = {
+            let lc = self.lc.read().unwrap();
+            (lc.get_id().to_owned(), lc.conn_type)
+        };
+        let kind = match conn_type {
+            ConnType::DEFAULT_CONN => "screen",
+            ConnType::FILE_TRANSFER => "files",
+            ConnType::TERMINAL => "shell",
+            _ => "other",
+        };
+        crate::lina_policy::session_report::write(&id, kind, event, msgbox);
     }
 
     pub fn continue_insecure_connection(&self, continue_insecure: bool) {
@@ -1810,6 +1831,7 @@ impl<T: InvokeUiSession> Interface for Session<T> {
         let received = self.lc.read().unwrap().received;
         let retry_for_relay = direct == Some(true) && !received;
         let retry = check_if_retry(msgtype, title, text, retry_for_relay);
+        self.lina_report("msgbox", Some((msgtype, title, text, retry)));
         self.ui_handler.msgbox(msgtype, title, text, link, retry);
     }
 
@@ -1881,6 +1903,7 @@ impl<T: InvokeUiSession> Interface for Session<T> {
                 "",
             );
         }
+        self.lina_report("connected", None);
         self.on_connected(self.lc.read().unwrap().conn_type);
         #[cfg(windows)]
         {
@@ -1976,6 +1999,8 @@ impl<T: InvokeUiSession> Session<T> {
 
 #[tokio::main(flavor = "current_thread")]
 pub async fn io_loop<T: InvokeUiSession>(handler: Session<T>, round: u32) {
+    // Lina Desk operator: a connection attempt starts (the first one, or a reconnect).
+    handler.lina_report("connecting", None);
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let (sender, receiver) = mpsc::unbounded_channel::<Data>();
     #[cfg(not(any(target_os = "android", target_os = "ios")))]

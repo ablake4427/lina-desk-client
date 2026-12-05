@@ -358,6 +358,116 @@ pub mod transport {
     }
 }
 
+/// Operator helper only: what happens to a session, for the Lina app that opened it.
+///
+/// The Lina app starts the operator helper with `LINA_DESK_STATE_FILE` set to a file it owns
+/// (named `helper-state.jsonl`, in a folder that exists) and removes that file before each
+/// launch. The session code then appends one JSON line per event, so a program can read it:
+/// - `connecting`: a connection attempt starts (also each automatic reconnect);
+/// - `msgbox`: the session window shows a message, with its stock type, title and text
+///   (the same words the window shows) and whether the window reconnects by itself;
+/// - `connected`: the session is up;
+/// - `closed`: the owner closed the session window.
+///
+/// Each line carries the time, the client ID and what was opened (screen, files, shell).
+/// Nothing else: no screen, input, clipboard, file or command content. The client build never
+/// writes, and the operator writes nothing when the variable is not set or names anything else.
+pub mod session_report {
+    use hbb_common::{log, serde_json};
+    use std::{
+        io::Write,
+        path::{Path, PathBuf},
+        sync::OnceLock,
+    };
+
+    /// The variable the Lina app sets when it starts the operator helper.
+    pub const ENV_VAR: &str = "LINA_DESK_STATE_FILE";
+    /// The only file name accepted, so the variable cannot point the helper at another file.
+    pub const FILE_NAME: &str = "helper-state.jsonl";
+    /// Message texts are short stock strings; a longer one (an OS error) is cut.
+    const MAX_TEXT_CHARS: usize = 200;
+    /// The Lina app removes the file before each launch; a session that keeps reconnecting for
+    /// hours starts the file over instead of growing it without end.
+    const MAX_FILE_BYTES: u64 = 256 * 1024;
+
+    fn target() -> Option<&'static PathBuf> {
+        static TARGET: OnceLock<Option<PathBuf>> = OnceLock::new();
+        TARGET
+            .get_or_init(|| {
+                if !super::IS_OPERATOR {
+                    return None;
+                }
+                let path = accept(Path::new(&std::env::var_os(ENV_VAR)?))?;
+                log::info!("session states go to the Lina app");
+                Some(path)
+            })
+            .as_ref()
+    }
+
+    /// Only an absolute path to a `helper-state.jsonl` whose folder exists.
+    pub fn accept(path: &Path) -> Option<PathBuf> {
+        if !path.is_absolute() || path.file_name()? != std::ffi::OsStr::new(FILE_NAME) {
+            return None;
+        }
+        if !path.parent()?.is_dir() {
+            return None;
+        }
+        Some(path.to_path_buf())
+    }
+
+    /// True when this run reports to the Lina app.
+    pub fn enabled() -> bool {
+        target().is_some()
+    }
+
+    /// One line, without the newline. `msgbox` is (type, title, text, reconnects by itself).
+    pub fn line(
+        at_ms: i64,
+        id: &str,
+        kind: &str,
+        event: &str,
+        msgbox: Option<(&str, &str, &str, bool)>,
+    ) -> String {
+        let mut value = serde_json::json!({ "t": at_ms, "id": id, "kind": kind, "event": event });
+        if let Some((msgtype, title, text, retry)) = msgbox {
+            let text: String = text.chars().take(MAX_TEXT_CHARS).collect();
+            value["type"] = msgtype.into();
+            value["title"] = title.into();
+            value["text"] = text.into();
+            value["retry"] = retry.into();
+        }
+        value.to_string()
+    }
+
+    /// Append one event, when this run reports. Never fails the session.
+    pub fn write(id: &str, kind: &str, event: &str, msgbox: Option<(&str, &str, &str, bool)>) {
+        let Some(path) = target() else {
+            return;
+        };
+        if std::fs::metadata(path).map_or(false, |m| m.len() > MAX_FILE_BYTES) {
+            let _ = std::fs::remove_file(path);
+        }
+        let mut text = line(
+            hbb_common::chrono::Utc::now().timestamp_millis(),
+            id,
+            kind,
+            event,
+            msgbox,
+        );
+        text.push('\n');
+        // One write per line, so the reader never sees half of one unless it reads mid-write
+        // (it skips a last line without its newline).
+        match std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            Ok(mut file) => {
+                if let Err(e) = file.write_all(text.as_bytes()) {
+                    log::warn!("session state not written: {e}");
+                }
+            }
+            Err(e) => log::warn!("session state file not opened: {e}"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -380,18 +490,32 @@ mod tests {
             .unwrap_or_default()
     }
 
+    /// A policy table's value, read without touching the saved config.
+    fn table(
+        map: &std::sync::RwLock<std::collections::HashMap<String, String>>,
+        key: &str,
+    ) -> Option<String> {
+        map.read().unwrap().get(key).cloned()
+    }
+
+    const PERSONS_OWN_SWITCHES: [&str; 4] = [
+        "enable-keyboard",
+        "enable-file-transfer",
+        "enable-clipboard",
+        "enable-file-copy-paste",
+    ];
+
     #[test]
     fn policy_opens_admin_shell_and_clipboard() {
         apply();
-        for key in [
-            "enable-keyboard",
-            "enable-file-transfer",
-            "enable-terminal",
-            "enable-clipboard",
-            "enable-file-copy-paste",
-        ] {
-            assert_eq!(config::Config::get_option(key), "Y", "{key}");
+        // Control, files and clipboard are on unless the person switched them off. Read from
+        // the policy tables, not Config::get_option: get_option also reads the saved config of
+        // the PC running the tests, where a real person may have switched one off.
+        for key in PERSONS_OWN_SWITCHES {
+            assert_eq!(table(&config::DEFAULT_SETTINGS, key).as_deref(), Some("Y"), "{key}");
         }
+        // Fixed: whatever is saved, Config::get_option reads the fixed value first.
+        assert_eq!(config::Config::get_option("enable-terminal"), "Y");
         for key in [
             "enable-audio",
             "enable-camera",
@@ -425,26 +549,62 @@ mod tests {
 
     // 5 Dec 2026 (hunt-desk D2): the person's own switch for control, files and
     // clipboard was overwritten by the build, so "Off" never took effect.
+    // Read-only on purpose (desk-2): it checks the tables that decide the precedence
+    // and never saves a value, because the saved config is shared by every test in
+    // this process and lives on disk. hbb_common's rules: Config::get_option reads
+    // OVERWRITE_SETTINGS, then the saved options, then DEFAULT_SETTINGS; set_option
+    // refuses to save a key that is in OVERWRITE_SETTINGS.
     #[test]
     fn persons_own_switch_turns_control_files_and_clipboard_off() {
         apply();
-        for key in [
-            "enable-keyboard",
-            "enable-file-transfer",
-            "enable-clipboard",
-            "enable-file-copy-paste",
-        ] {
-            assert_eq!(config::Config::get_option(key), "Y", "{key} is on by default");
-            config::Config::set_option(key.to_owned(), "N".to_owned());
-            assert_eq!(config::Config::get_option(key), "N", "{key} off sticks");
-            config::Config::set_option(key.to_owned(), "Y".to_owned());
-            assert_eq!(config::Config::get_option(key), "Y", "{key} back on");
+        for key in PERSONS_OWN_SWITCHES {
+            // Not fixed, so the person's saved "N" is kept and read first.
+            assert_eq!(table(&config::OVERWRITE_SETTINGS, key), None, "{key} is not fixed");
+            // On while nothing is saved.
+            assert_eq!(table(&config::DEFAULT_SETTINGS, key).as_deref(), Some("Y"), "{key} is on by default");
+            // A saved "N" reads as off.
+            assert!(!config::option2bool(key, "N"), "{key}");
         }
         // The always-off list and the Shell stay fixed whatever is saved.
-        config::Config::set_option("enable-audio".to_owned(), "Y".to_owned());
-        assert_eq!(config::Config::get_option("enable-audio"), "N");
-        config::Config::set_option("enable-terminal".to_owned(), "N".to_owned());
-        assert_eq!(config::Config::get_option("enable-terminal"), "Y");
+        assert_eq!(table(&config::OVERWRITE_SETTINGS, "enable-terminal").as_deref(), Some("Y"));
+        for key in ALWAYS_OFF {
+            assert_eq!(table(&config::OVERWRITE_SETTINGS, key).as_deref(), Some("N"), "{key}");
+            assert_eq!(table(&config::DEFAULT_SETTINGS, key), None, "{key} has no default to fall back to");
+        }
+    }
+
+    // desk-2: the line the Lina app reads, and the only file the variable may name.
+    #[test]
+    fn session_report_lines_carry_only_the_event() {
+        let l = session_report::line(1_700_000_000_000, "482913507", "screen", "connecting", None);
+        let v: hbb_common::serde_json::Value = hbb_common::serde_json::from_str(&l).unwrap();
+        assert_eq!(v["t"], 1_700_000_000_000i64);
+        assert_eq!(v["id"], "482913507");
+        assert_eq!(v["kind"], "screen");
+        assert_eq!(v["event"], "connecting");
+        assert!(v.get("text").is_none());
+        assert!(!l.contains('\n'));
+        let long = "x".repeat(500);
+        let l = session_report::line(1, "482913507", "shell", "msgbox", Some(("error", "Connection Error", &long, true)));
+        let v: hbb_common::serde_json::Value = hbb_common::serde_json::from_str(&l).unwrap();
+        assert_eq!(v["type"], "error");
+        assert_eq!(v["title"], "Connection Error");
+        assert_eq!(v["text"].as_str().unwrap().chars().count(), 200);
+        assert_eq!(v["retry"], true);
+        // a text with quotes and a newline stays one line of valid JSON
+        let l = session_report::line(1, "a\"b", "files", "msgbox", Some(("error", "t", "line1\nline2 \"q\"", false)));
+        assert!(!l.contains('\n'));
+        let v: hbb_common::serde_json::Value = hbb_common::serde_json::from_str(&l).unwrap();
+        assert_eq!(v["text"], "line1\nline2 \"q\"");
+    }
+
+    #[test]
+    fn session_report_accepts_only_its_own_file_name_in_a_real_folder() {
+        let dir = std::env::temp_dir();
+        assert!(session_report::accept(&dir.join(session_report::FILE_NAME)).is_some());
+        assert!(session_report::accept(&dir.join("other.jsonl")).is_none());
+        assert!(session_report::accept(std::path::Path::new(session_report::FILE_NAME)).is_none(), "relative");
+        assert!(session_report::accept(&dir.join("no-such-folder-lina-desk-2").join(session_report::FILE_NAME)).is_none());
     }
 
     // 5 Dec 2026 (hunt-desk D3): "Switch Sides" ended the session; neither
