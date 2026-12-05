@@ -653,10 +653,31 @@ class ConnectionManager extends StatelessWidget {
                       Expanded(
                           child: client.authorized
                               ? ClientInfo(client)
-                              : const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 8),
-                                  child: Text(LinaDesk.someoneWantsToConnect,
-                                      style: TextStyle(fontSize: 16)),
+                              : Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 8),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                          client.isFileTransfer
+                                              ? LinaDesk.wantsFiles
+                                              : LinaDesk.wantsScreen,
+                                          style:
+                                              const TextStyle(fontSize: 16)),
+                                      Text(
+                                          client.isFileTransfer
+                                              ? LinaDesk.allowFiles
+                                              : serverModel.inputOk
+                                                  ? LinaDesk
+                                                      .allowScreenAndControl
+                                                  : LinaDesk.allowScreenOnly,
+                                          style: const TextStyle(
+                                              fontSize: 13,
+                                              color: MyTheme.darkGray)),
+                                    ],
+                                  ),
                                 )),
                       Expanded(
                           flex: -1,

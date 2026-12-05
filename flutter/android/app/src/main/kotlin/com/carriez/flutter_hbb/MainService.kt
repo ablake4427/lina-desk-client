@@ -53,7 +53,9 @@ const val DEFAULT_NOTIFY_TEXT = "Service is running"
 // Lina Desk: the helper's own computer name means nothing to the person asked
 // and reads like a stranger's, so the request never names them.
 const val LOGIN_REQUEST_NOTIFY_TITLE = "Support request"
-const val LOGIN_REQUEST_NOTIFY_TEXT = "Someone wants to connect to this device"
+// desk-07: the notification names what is asked, like the card in the app.
+const val LOGIN_REQUEST_SCREEN_TEXT = "Someone wants to see your screen"
+const val LOGIN_REQUEST_FILES_TEXT = "Someone wants to send and receive files"
 // Lina Desk: sound (audio capture, voice calls) is never part of a session.
 const val LINA_DESK_NO_SOUND = true
 const val DEFAULT_NOTIFY_ID = 1
@@ -140,7 +142,7 @@ class MainService : Service() {
                         }
                         onClientAuthorizedNotification(id, type, username, peerId)
                     } else {
-                        loginRequestNotification(id, type, username, peerId)
+                        loginRequestNotification(id, type, username, peerId, isFileTransfer)
                     }
                 } catch (e: JSONException) {
                     e.printStackTrace()
@@ -935,13 +937,16 @@ class MainService : Service() {
         clientID: Int,
         type: String,
         username: String,
-        peerId: String
+        peerId: String,
+        isFileTransfer: Boolean
     ) {
         val notification = notificationBuilder
             .setOngoing(false)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setContentTitle(LOGIN_REQUEST_NOTIFY_TITLE)
-            .setContentText(LOGIN_REQUEST_NOTIFY_TEXT)
+            .setContentText(
+                if (isFileTransfer) LOGIN_REQUEST_FILES_TEXT else LOGIN_REQUEST_SCREEN_TEXT
+            )
             // .setStyle(MediaStyle().setShowActionsInCompactView(0, 1))
             // .addAction(R.drawable.check_blue, "check", genLoginRequestPendingIntent(true))
             // .addAction(R.drawable.close_red, "close", genLoginRequestPendingIntent(false))

@@ -18,6 +18,16 @@ class LinaDesk {
   // here and reads like a stranger's.
   static const String someoneWantsToConnect =
       'Someone wants to connect to this device';
+  // desk-07: the phone's Support request card names what is asked and what
+  // Allow includes.
+  static const String wantsScreen = 'Someone wants to see your screen';
+  static const String allowScreenAndControl =
+      'Allow lets them see your screen and tap and type on it.';
+  static const String allowScreenOnly =
+      'Allow lets them see your screen. They cannot tap or type.';
+  static const String wantsFiles = 'Someone wants to send and receive files';
+  static const String allowFiles =
+      'Allow lets them see, copy, add and delete files on this device.';
   static const String scamWarning =
       'Only allow if you called this helper yourself. Xcode technologies SRL never calls you first.';
   static const String notSharingTitle = 'Not sharing yet';
