@@ -880,6 +880,14 @@ impl Connection {
                             } else if &name == "file" {
                                 conn.file = enabled;
                                 conn.send_permission(Permission::File, enabled).await;
+                                // Lina Desk (desk-10): a Files session has no other job,
+                                // and its file actions are not re-checked, so turning
+                                // files off ends it at once instead of at the next login.
+                                if !enabled && conn.file_transfer.is_some() {
+                                    conn.send_close_reason_no_retry("").await;
+                                    conn.on_close("file transfer turned off", false).await;
+                                    break;
+                                }
                                 #[cfg(feature = "unix-file-copy-paste")]
                                 if !enabled {
                                     conn.try_empty_file_clipboard();

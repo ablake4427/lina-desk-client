@@ -318,9 +318,9 @@ class ServerModel with ChangeNotifier {
   }
 
   toggleFile() async {
-    if (clients.any((c) => !c.disconnected)) {
-      await showClientsMayNotBeChangedAlert(parent.target);
-    }
+    // Lina Desk (desk-10): the switch now reaches open sessions at once (off
+    // ends an open Files session), so the "may not change until reconnected"
+    // tip would be untrue here.
     _fileOk = !_fileOk;
     bind.mainSetOption(
         key: kOptionEnableFileTransfer,
