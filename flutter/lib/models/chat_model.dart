@@ -157,12 +157,10 @@ class ChatModel with ChangeNotifier {
     if (chatIconOverlayEntry != null) {
       chatIconOverlayEntry!.remove();
     }
-    // mobile check navigationBar
-    final bar = navigationBarKey.currentWidget;
-    if (bar != null) {
-      if ((bar as BottomNavigationBar).currentIndex == 1) {
-        return;
-      }
+    // No bubble while the chat tab itself is open (desk-08: ask the home page
+    // which tab that is; it is not 1 on Lina Desk's client).
+    if (HomePage.homeKey.currentState?.isChatPageCurrentTab == true) {
+      return;
     }
 
     final overlayState = _blockableOverlayState.state;

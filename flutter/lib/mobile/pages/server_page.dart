@@ -688,9 +688,12 @@ class ConnectionManager extends StatelessWidget {
                                     gFFI.chatModel.changeCurrentKey(
                                         MessageKey(client.peerId, client.id));
                                     final bar = navigationBarKey.currentWidget;
-                                    if (bar != null) {
+                                    final chatTab = HomePage.homeKey
+                                            .currentState?.chatPageTabIndex ??
+                                        -1;
+                                    if (bar != null && chatTab >= 0) {
                                       bar as BottomNavigationBar;
-                                      bar.onTap!(1);
+                                      bar.onTap!(chatTab);
                                     }
                                   },
                                   icon: unreadTopRightBuilder(

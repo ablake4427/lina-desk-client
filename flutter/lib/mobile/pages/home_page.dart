@@ -30,6 +30,9 @@ class HomePageState extends State<HomePage> {
   final List<PageShape> _pages = [];
   int _chatPageTabIndex = -1;
   int _serverPageTabIndex = -1;
+  // desk-08: the chat tab moves with the layout (it is 0 on Lina Desk's
+  // client, 1 in stock), so callers ask for it instead of using a number.
+  int get chatPageTabIndex => _chatPageTabIndex;
   // The tab a person is meant to land on: "Share screen" when it exists, the
   // chat tab otherwise (it opens empty and asks for nothing).
   int _homeTabIndex = 0;
