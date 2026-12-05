@@ -679,8 +679,14 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
         actionId: kShortcutActionToggleBlockInput));
   }
   // switchSides
+  // Lina Desk: never offered by a build that cannot accept a session back
+  // (the operator helper is outgoing only); the client cannot connect out
+  // either, so a switch ended the session and left an error window on the
+  // helped person's screen.
   if (isDefaultConn &&
       isDesktop &&
+      !bind.isOutgoingOnly() &&
+      !bind.isIncomingOnly() &&
       ffiModel.keyboard &&
       pi.platform != kPeerPlatformAndroid &&
       versionCmp(pi.version, '1.2.0') >= 0 &&

@@ -50,14 +50,9 @@ const OVERWRITE_SETTINGS: &[(&str, &str)] = &[
     // Click-to-allow only: no permanent or one-time password access.
     ("approve-mode", "click"),
     ("verification-method", "use-temporary-password"),
-    // Approved pilot defaults: screen + control + files + clipboard on; the
-    // person can switch control/files off before or during the session.
-    ("enable-keyboard", "Y"),
-    ("enable-file-transfer", "Y"),
-    // Text copy/paste both ways during a session, and file copy/paste between
-    // the two PCs.
-    ("enable-clipboard", "Y"),
-    ("enable-file-copy-paste", "Y"),
+    // Control, files and clipboard are ON by default (DEFAULT_SETTINGS below),
+    // not fixed here: a fixed value wins over the person's own switch, so the
+    // phone's "Transfer file" switch showed Off while files still went through.
     // Shell: never part of a normal session. A helper has to send a separate
     // Shell request, which shows its own Allow/Decline card.
     ("enable-terminal", "Y"),
@@ -79,6 +74,19 @@ const OVERWRITE_SETTINGS: &[(&str, &str)] = &[
     ("enable-lan-discovery", "N"),
     ("direct-server", "N"),
     ("allow-websocket", "N"),
+];
+
+/// Approved defaults the person at the device may switch off before a session
+/// (the phone's Share screen page; during a session, the Allow card's switches
+/// work per session): screen + control + files + clipboard on. A saved "N" from
+/// the person wins; nothing else in the build saves one.
+const DEFAULT_SETTINGS: &[(&str, &str)] = &[
+    ("enable-keyboard", "Y"),
+    ("enable-file-transfer", "Y"),
+    // Text copy/paste both ways during a session, and file copy/paste between
+    // the two PCs.
+    ("enable-clipboard", "Y"),
+    ("enable-file-copy-paste", "Y"),
 ];
 
 /// Never offered, whatever a saved option, an access preset or the server
@@ -112,6 +120,14 @@ pub fn is_always_off_switch(name: &str) -> bool {
             | "privacy_mode"
             | "remote_printer"
     )
+}
+
+/// Switch sides makes the helped device connect back to the helper. Neither
+/// build can take part: the client only receives help (it never connects out)
+/// and the operator helper never accepts an incoming session. So the operator
+/// never offers it and the client never acts on a request for it.
+pub fn refuses_switch_sides() -> bool {
+    config::is_incoming_only() || config::is_outgoing_only()
 }
 
 /// Local (per-user UI) options that stay fixed.
@@ -195,6 +211,7 @@ pub fn apply() {
         // Never take a server from the executable name.
         config::EXE_RENDEZVOUS_SERVER.write().unwrap().clear();
         put(&config::OVERWRITE_SETTINGS, OVERWRITE_SETTINGS);
+        put(&config::DEFAULT_SETTINGS, DEFAULT_SETTINGS);
         put(&config::OVERWRITE_LOCAL_SETTINGS, OVERWRITE_LOCAL_SETTINGS);
         put(&config::DEFAULT_DISPLAY_SETTINGS, DEFAULT_DISPLAY_SETTINGS);
         put(&config::HARD_SETTINGS, HARD_SETTINGS);
@@ -404,6 +421,38 @@ mod tests {
         assert_eq!(config::is_incoming_only(), !IS_OPERATOR);
         assert_eq!(config::is_outgoing_only(), IS_OPERATOR);
         assert_eq!(crate::get_app_name(), APP_NAME);
+    }
+
+    // 5 Dec 2026 (hunt-desk D2): the person's own switch for control, files and
+    // clipboard was overwritten by the build, so "Off" never took effect.
+    #[test]
+    fn persons_own_switch_turns_control_files_and_clipboard_off() {
+        apply();
+        for key in [
+            "enable-keyboard",
+            "enable-file-transfer",
+            "enable-clipboard",
+            "enable-file-copy-paste",
+        ] {
+            assert_eq!(config::Config::get_option(key), "Y", "{key} is on by default");
+            config::Config::set_option(key.to_owned(), "N".to_owned());
+            assert_eq!(config::Config::get_option(key), "N", "{key} off sticks");
+            config::Config::set_option(key.to_owned(), "Y".to_owned());
+            assert_eq!(config::Config::get_option(key), "Y", "{key} back on");
+        }
+        // The always-off list and the Shell stay fixed whatever is saved.
+        config::Config::set_option("enable-audio".to_owned(), "Y".to_owned());
+        assert_eq!(config::Config::get_option("enable-audio"), "N");
+        config::Config::set_option("enable-terminal".to_owned(), "N".to_owned());
+        assert_eq!(config::Config::get_option("enable-terminal"), "Y");
+    }
+
+    // 5 Dec 2026 (hunt-desk D3): "Switch Sides" ended the session; neither
+    // build can be on the other end of a switch.
+    #[test]
+    fn neither_build_takes_part_in_switch_sides() {
+        apply();
+        assert!(refuses_switch_sides());
     }
 
     #[test]

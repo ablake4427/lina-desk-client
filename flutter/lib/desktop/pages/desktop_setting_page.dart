@@ -1989,7 +1989,7 @@ class _DisplayState extends State<_Display> {
       imageQuality(context),
       codec(context),
       if (isDesktop) trackpadSpeed(context),
-      if (!isWeb) privacyModeImpl(context),
+      // Lina Desk: privacy mode is never offered, so neither is its method.
       other(context),
     ]).marginOnly(bottom: _kListViewBottomMargin);
   }

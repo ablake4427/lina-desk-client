@@ -576,8 +576,7 @@ class _CmHeaderState extends State<_CmHeader>
         return "Someone wants to run commands (Shell) on this PC";
       case ClientType.file:
         return "Someone wants to send and receive files";
-      case ClientType.camera:
-        return "Someone wants to see your camera";
+      // Lina Desk: a camera request is refused before anyone is asked.
       default:
         return "Someone wants to connect to this PC";
     }

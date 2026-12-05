@@ -54,6 +54,8 @@ const val DEFAULT_NOTIFY_TEXT = "Service is running"
 // and reads like a stranger's, so the request never names them.
 const val LOGIN_REQUEST_NOTIFY_TITLE = "Support request"
 const val LOGIN_REQUEST_NOTIFY_TEXT = "Someone wants to connect to this device"
+// Lina Desk: sound (audio capture, voice calls) is never part of a session.
+const val LINA_DESK_NO_SOUND = true
 const val DEFAULT_NOTIFY_ID = 1
 const val NOTIFY_ID_OFFSET = 100
 
@@ -517,6 +519,11 @@ class MainService : Service() {
 
     @Synchronized
     private fun startMicrophoneCapture(startAudio: () -> Boolean): Boolean {
+        // Lina Desk: sound is always off and the manifest declares no microphone
+        // (permission or foreground service type), so nothing here may start it.
+        if (LINA_DESK_NO_SOUND) {
+            return false
+        }
         if (!setMicrophoneForegroundService(true)) {
             return false
         }

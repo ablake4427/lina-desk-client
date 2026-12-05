@@ -4069,6 +4069,17 @@ impl Connection {
                     }
                     #[cfg(feature = "flutter")]
                     #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                    Some(misc::Union::SwitchSidesRequest(_))
+                        if crate::lina_policy::refuses_switch_sides() =>
+                    {
+                        // Lina Desk: this build only receives help and cannot connect out,
+                        // so a switch can never complete. Before, the request closed this
+                        // session and opened a window on this device that failed to reach
+                        // the helper. The session goes on instead.
+                        log::info!("switch sides refused: this device only receives help");
+                    }
+                    #[cfg(feature = "flutter")]
+                    #[cfg(not(any(target_os = "android", target_os = "ios")))]
                     Some(misc::Union::SwitchSidesRequest(s)) => {
                         if let Ok(uuid) = uuid::Uuid::from_slice(&s.uuid.to_vec()[..]) {
                             if crate::server::insert_pending_switch_sides_uuid(
