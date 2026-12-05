@@ -1629,8 +1629,9 @@ class __FileTransferLogPageState extends State<_FileTransferLogPage> {
   }
 }
 
-/// Lina Desk: what an admin (elevation) request means, shown on the card that
-/// carries the helper's ask.
+/// Lina Desk: what the optional admin (elevation) button does. The client
+/// offers it itself whenever it runs without its setup finished; the helper
+/// does not ask for it (desk-06).
 class _LinaAdminAsk extends StatelessWidget {
   const _LinaAdminAsk({Key? key}) : super(key: key);
 
@@ -1663,7 +1664,7 @@ class _LinaAdminAsk extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text("Someone asks for admin rights on this PC",
+                Text("Optional: admin windows on this PC",
                     style: TextStyle(
                         color: LinaDesk.text,
                         fontSize: 13,
