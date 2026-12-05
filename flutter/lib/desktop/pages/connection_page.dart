@@ -563,21 +563,11 @@ class _ConnectionPageState extends State<ConnectionPage>
                                       () => onConnect(isFileTransfer: true)
                                     ),
                                     (
-                                      'View camera',
-                                      () => onConnect(isViewCamera: true)
-                                    ),
-                                    (
                                       '${translate('Terminal')} (beta)',
                                       () => onConnect(isTerminal: true)
                                     ),
-                                    // `connect` routes this through the
-                                    // desktop path only; the peer card gates
-                                    // it the same way.
-                                    if (isDesktop)
-                                      (
-                                        'TCP tunneling',
-                                        () => onConnect(isTcpTunneling: true)
-                                      ),
+                                    // Lina Desk: no camera and no tunnels;
+                                    // they are always off (desk-04).
                                   ]
                                       .map((e) => MenuEntryButton<String>(
                                             childBuilder: (TextStyle? style) =>
