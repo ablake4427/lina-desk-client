@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/lina_desk/brand.dart';
 import 'package:flutter_hbb/main.dart';
+import 'package:flutter_hbb/mobile/pages/home_page.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -556,6 +557,11 @@ class ServerModel with ChangeNotifier {
       notifyListeners();
       // Lina Desk: the "Support request" card on the Share screen tab is the
       // one place that asks; a second stock dialog on top of it only confuses.
+      // So a new request brings that tab forward from Chat or Settings
+      // (desk-03); an already listed client returned above.
+      if (isAndroid && !client.authorized) {
+        HomePage.homeKey.currentState?.showServerPage();
+      }
       if (isAndroid) androidUpdatekeepScreenOn();
     } catch (e) {
       debugPrint("Failed to call loginRequest,error:$e");

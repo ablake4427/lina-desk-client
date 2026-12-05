@@ -29,12 +29,24 @@ class HomePageState extends State<HomePage> {
   int get selectedIndex => _selectedIndex;
   final List<PageShape> _pages = [];
   int _chatPageTabIndex = -1;
+  int _serverPageTabIndex = -1;
   // The tab a person is meant to land on: "Share screen" when it exists, the
   // chat tab otherwise (it opens empty and asks for nothing).
   int _homeTabIndex = 0;
   bool get isChatPageCurrentTab => isAndroid
       ? _selectedIndex == _chatPageTabIndex
       : false; // change this when ios have chat page
+
+  /// Lina Desk (desk-03): a new Support request is drawn only on the Share
+  /// screen tab, so that tab comes forward when one arrives.
+  void showServerPage() {
+    if (_serverPageTabIndex < 0 || _selectedIndex == _serverPageTabIndex) {
+      return;
+    }
+    setState(() {
+      _selectedIndex = _serverPageTabIndex;
+    });
+  }
 
   void refreshPages() {
     setState(() {
@@ -51,6 +63,8 @@ class HomePageState extends State<HomePage> {
 
   void initPages() {
     _pages.clear();
+    _chatPageTabIndex = -1;
+    _serverPageTabIndex = -1;
     if (!bind.isIncomingOnly()) {
       _pages.add(ConnectionPage(
         appBarActions: [],
@@ -59,6 +73,7 @@ class HomePageState extends State<HomePage> {
     if (isAndroid && !bind.isOutgoingOnly()) {
       _chatPageTabIndex = _pages.length;
       _pages.addAll([ChatPage(type: ChatPageType.mobileMain), ServerPage()]);
+      _serverPageTabIndex = _chatPageTabIndex + 1;
       if (bind.isIncomingOnly()) {
         // Lina Desk asks for help only: the ID card is its home screen, not the
         // chat tab, which opens empty and asks for nothing.
