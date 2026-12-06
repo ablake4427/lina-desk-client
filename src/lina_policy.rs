@@ -130,6 +130,13 @@ pub fn refuses_switch_sides() -> bool {
     config::is_incoming_only() || config::is_outgoing_only()
 }
 
+/// Whether a device of this operating system can run a Shell (commands typed by the
+/// helper) at all. A phone cannot: its client advertises no Shell, so a request for one
+/// is refused at once instead of showing a card whose Allow gives the helper nothing.
+pub fn shell_is_possible_on(os: &str) -> bool {
+    !matches!(os, "android" | "ios")
+}
+
 /// Local (per-user UI) options that stay fixed.
 const OVERWRITE_LOCAL_SETTINGS: &[(&str, &str)] = &[
     // No upstream update check or auto update.
@@ -727,6 +734,13 @@ mod tests {
     fn neither_build_takes_part_in_switch_sides() {
         apply();
         assert!(refuses_switch_sides());
+    }
+
+    #[test]
+    fn a_phone_refuses_a_shell_request_at_once() {
+        assert!(!shell_is_possible_on("android"));
+        assert!(!shell_is_possible_on("ios"));
+        assert!(shell_is_possible_on("windows"));
     }
 
     #[test]

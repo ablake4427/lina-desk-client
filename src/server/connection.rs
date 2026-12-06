@@ -3045,7 +3045,9 @@ impl Connection {
                     self.view_camera = true;
                 }
                 Some(login_request::Union::Terminal(terminal)) => {
-                    if !Self::permission(keys::OPTION_ENABLE_TERMINAL, &self.control_permissions) {
+                    if !crate::lina_policy::shell_is_possible_on(std::env::consts::OS)
+                        || !Self::permission(keys::OPTION_ENABLE_TERMINAL, &self.control_permissions)
+                    {
                         self.send_login_error("No permission of terminal").await;
                         sleep(1.).await;
                         return false;
