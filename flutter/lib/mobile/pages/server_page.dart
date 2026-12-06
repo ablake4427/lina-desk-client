@@ -700,6 +700,12 @@ class ConnectionManager extends StatelessWidget {
                                       client.unreadChatMessageCount)))
                     ],
                   ),
+                  client.authorized && client.disconnected
+                      ? Text(LinaDesk.lostSessionNote,
+                              style: const TextStyle(
+                                  fontSize: 13, color: MyTheme.darkGray))
+                          .marginOnly(top: 6, bottom: 8)
+                      : const SizedBox.shrink(),
                   client.authorized
                       ? const SizedBox.shrink()
                       : const LinaWarning().marginOnly(top: 6, bottom: 8),
@@ -719,6 +725,8 @@ class ConnectionManager extends StatelessWidget {
       onPressed: () {
         bind.cmCloseConnection(connId: client.id);
         gFFI.invokeMethod("cancel_notification", client.id);
+        // A lost session has nobody left to answer an end: its card goes now.
+        if (client.disconnected) gFFI.serverModel.dropLostClient(client.id);
       },
       label: const Text("End"),
     );

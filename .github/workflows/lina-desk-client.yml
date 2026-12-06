@@ -195,8 +195,8 @@ jobs:
           echo "$out" | tail -n 40
           passed=$(echo "$out" | awk '/^test result: ok\. [0-9]+ passed/ { n += $4 } END { print n+0 }')
           echo "lina_policy: $passed tests passed"
-          if [ "$passed" -lt 13 ]; then
-            echo "::error::lina_policy ran $passed tests, expected 13: a test was renamed or removed"
+          if [ "$passed" -lt 14 ]; then
+            echo "::error::lina_policy ran $passed tests, expected 14: a test was renamed or removed"
             exit 1
           fi
 

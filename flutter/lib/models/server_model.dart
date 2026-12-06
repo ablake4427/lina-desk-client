@@ -687,6 +687,17 @@ class ServerModel with ChangeNotifier {
     }
   }
 
+  /// Lina Desk (phone): the person ended a lost session; the card goes at once.
+  void dropLostClient(int id) {
+    final index = _clients.indexWhere((c) => c.id == id && c.disconnected);
+    if (index >= 0) {
+      _clients.removeAt(index);
+      tabController.remove(index);
+      if (isAndroid) androidUpdatekeepScreenOn();
+      notifyListeners();
+    }
+  }
+
   void onClientRemove(Map<String, dynamic> evt) {
     try {
       final id = int.parse(evt['id'] as String);

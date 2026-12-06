@@ -297,21 +297,24 @@ impl<T: InvokeUiCM> ConnectionManager<T> {
             crate::clipboard::try_empty_clipboard_files(ClipboardSide::Host, id);
         }
 
+        // Lina Desk: a screen session that was LOST (not ended) stays in the list as
+        // disconnected, so the capture below keeps running. It ends when the resume window
+        // runs out, or when the person ends it from the card.
         #[cfg(any(target_os = "android"))]
-        if CLIENTS
-            .read()
-            .unwrap()
-            .iter()
-            .filter(|(_k, v)| !v.is_file_transfer && !v.is_terminal)
-            .next()
-            .is_none()
-        {
-            if let Err(e) =
-                scrap::android::call_main_service_set_by_name("stop_capture", None, None)
-            {
-                log::debug!("stop_capture err:{}", e);
-            }
+        if !close {
+            let cm = self.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(
+                    crate::lina_policy::DROP_RESUME_SECS,
+                ));
+                if end_dropped_client(id) {
+                    log::info!("the dropped session did not come back: its capture stops");
+                    cm.ui_handler.remove_connection(id, true);
+                }
+            });
         }
+        #[cfg(any(target_os = "android"))]
+        stop_capture_if_idle();
 
         self.ui_handler.remove_connection(id, close);
     }
@@ -371,9 +374,57 @@ pub fn authorize(id: i32) {
     };
 }
 
+/// Lina Desk (phone): stops the screen capture when no screen session is left in the list.
+/// A lost session still counts until it is ended or its window runs out.
+#[cfg(target_os = "android")]
+fn stop_capture_if_idle() {
+    if CLIENTS
+        .read()
+        .unwrap()
+        .iter()
+        .filter(|(_k, v)| !v.is_file_transfer && !v.is_terminal)
+        .next()
+        .is_none()
+    {
+        if let Err(e) = scrap::android::call_main_service_set_by_name("stop_capture", None, None) {
+            log::debug!("stop_capture err:{}", e);
+        }
+    }
+}
+
+/// Lina Desk (phone): ends a lost session for good (its window ran out, or the person pressed
+/// End on it). Returns false when there is nothing to end (it came back, or is already gone).
+/// The helper's allowed entry goes too, unless the same helper is connected again.
+#[cfg(target_os = "android")]
+fn end_dropped_client(id: i32) -> bool {
+    let peer_id = {
+        let mut clients = CLIENTS.write().unwrap();
+        match clients.get(&id) {
+            Some(c) if c.disconnected => {}
+            _ => return false,
+        }
+        clients.remove(&id).map(|c| c.peer_id).unwrap_or_default()
+    };
+    let back = CLIENTS
+        .read()
+        .unwrap()
+        .values()
+        .any(|c| c.peer_id == peer_id && !c.disconnected);
+    if !back {
+        crate::server::forget_click_sessions_of(&peer_id);
+    }
+    stop_capture_if_idle();
+    true
+}
+
 #[inline]
 #[cfg(not(any(target_os = "ios")))]
 pub fn close(id: i32) {
+    // Lina Desk (phone): End on a lost session has nobody to tell; it ends here.
+    #[cfg(target_os = "android")]
+    if end_dropped_client(id) {
+        return;
+    }
     if let Some(client) = CLIENTS.read().unwrap().get(&id) {
         allow_err!(client.tx.send(Data::Close));
     };
@@ -951,6 +1002,12 @@ pub async fn start_listen<T: InvokeUiCM>(
             }
             Some(Data::Close) => {
                 break;
+            }
+            // Lina Desk: the session was lost, not ended. Its card and the capture stay for
+            // the resume window (see `remove_connection`).
+            Some(Data::Disconnected) => {
+                cm.remove_connection(current_id, false);
+                return;
             }
             Some(Data::StartVoiceCall) => {
                 cm.voice_call_started(current_id);

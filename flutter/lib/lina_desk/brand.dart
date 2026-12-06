@@ -51,6 +51,10 @@ class LinaDesk {
   // Allow was pressed for a screen request while the screen is not shared.
   static const String shareScreenFirst =
       'Your screen is not shared. Allow screen sharing, then press Allow again.';
+  // A session the person allowed dropped: the screen stays shared for a short
+  // while so the helper can come back without asking again.
+  static const String lostSessionNote =
+      'The connection dropped. Your screen is still shared while Lina Desk waits for it to come back, for up to 2 minutes. Press End to stop now.';
   static const String startSharingTip =
       'Tap Start sharing when your helper asks for your ID.';
   // Shown before Android's "Display over other apps" page opens, so the jump

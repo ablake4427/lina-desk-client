@@ -137,6 +137,19 @@ pub fn shell_is_possible_on(os: &str) -> bool {
     !matches!(os, "android" | "ios")
 }
 
+/// How long a screen session the person allowed may stay gone before it ends for good. Within
+/// this window a dropped session comes back by itself, and the phone keeps its screen capture
+/// (Android asks for a fresh consent for every new capture, so a stopped one cannot resume
+/// without a new question).
+pub const DROP_RESUME_SECS: u64 = 120;
+
+/// Whether the phone keeps its screen capture and the allowed entry after a connection ended.
+/// Only for a screen session the person allowed (not narrowed since) that was lost, not ended:
+/// an end by the person, by the helper, a refusal or a switched-off permission stops at once.
+pub fn keeps_capture_after_drop(lost: bool, screen_session: bool, allowed: bool, narrowed: bool) -> bool {
+    lost && screen_session && allowed && !narrowed
+}
+
 /// Local (per-user UI) options that stay fixed.
 const OVERWRITE_LOCAL_SETTINGS: &[(&str, &str)] = &[
     // No upstream update check or auto update.
@@ -539,6 +552,17 @@ pub mod session_report {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lost_allowed_screen_session_keeps_the_capture_and_nothing_else_does() {
+        assert!(keeps_capture_after_drop(true, true, true, false));
+        // ended on purpose, a file or command session, never allowed, or narrowed since
+        assert!(!keeps_capture_after_drop(false, true, true, false));
+        assert!(!keeps_capture_after_drop(true, false, true, false));
+        assert!(!keeps_capture_after_drop(true, true, false, false));
+        assert!(!keeps_capture_after_drop(true, true, true, true));
+        assert_eq!(DROP_RESUME_SECS, 120);
+    }
 
     fn builtin(key: &str) -> String {
         config::BUILTIN_SETTINGS

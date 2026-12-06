@@ -271,6 +271,15 @@ pub struct SessionKey {
     session_id: u64,
 }
 
+/// Lina Desk: the dropped session of this helper is over for good (the resume window ran
+/// out, or the person ended it): a reconnect has to ask again.
+pub fn forget_click_sessions_of(peer_id: &str) {
+    SESSIONS
+        .lock()
+        .unwrap()
+        .retain(|k, s| !(k.peer_id == peer_id && s.click_approved));
+}
+
 #[derive(Clone, Debug)]
 struct Session {
     last_recv_time: Arc<Mutex<Instant>>,
@@ -432,6 +441,9 @@ pub struct Connection {
     // Lina Desk: the person switched a permission off on this connection, so a
     // later reconnect must ask again instead of resuming with the defaults.
     permission_reduced: bool,
+    // Lina Desk: the connection was lost (broken stream, silence, helper's link dropped),
+    // not ended by either side.
+    lost: bool,
     chat_unanswered: bool,
     file_transferred: bool,
     #[cfg(windows)]
@@ -642,6 +654,7 @@ impl Connection {
             peer_argb: 0u32,
             session_last_recv_time: None,
             permission_reduced: false,
+            lost: false,
             chat_unanswered: false,
             file_transferred: false,
             #[cfg(windows)]
@@ -1073,6 +1086,7 @@ impl Connection {
                     if let Some(res) = res {
                         match res {
                             Err(err) => {
+                                conn.lost = true;
                                 conn.on_close(&err.to_string(), true).await;
                                 break;
                             },
@@ -1094,6 +1108,7 @@ impl Connection {
                             }
                         }
                     } else {
+                        conn.lost = true;
                         conn.on_close("Reset by the peer", true).await;
                         break;
                     }
@@ -1233,6 +1248,7 @@ impl Connection {
                 }
                 _ = test_delay_timer.tick() => {
                     if last_recv_time.elapsed() >= SEC30 {
+                        conn.lost = true;
                         conn.on_close("Timeout", true).await;
                         break;
                     }
@@ -2737,10 +2753,17 @@ impl Connection {
         }
         let mut sessions = SESSIONS.lock().unwrap();
         sessions.retain(|_, s| s.last_recv_time.lock().unwrap().elapsed() < s.timeout());
-        let resumed = sessions
+        let mut resumed = sessions
             .get(&self.session_key())
             .map(|s| s.click_approved)
             .unwrap_or(false);
+        // A phone that stopped its capture (the person stopped sharing, or Android ended it)
+        // cannot give a picture without a new consent: the person is asked again.
+        #[cfg(target_os = "android")]
+        if resumed && scrap::is_start() != Some(true) {
+            log::info!("allowed session not resumed: the screen capture is not running");
+            resumed = false;
+        }
         if resumed {
             log::info!("resume the allowed session");
         } else {
@@ -2988,6 +3011,7 @@ impl Connection {
                 // over a direct link (a deliberate close sends an empty reason first).
                 // That is a drop, not a goodbye: keep an allowed session resumable.
                 let dropped = s == "kcp";
+                self.lost = dropped;
                 self.on_close("Peer close", true).await;
                 if !(dropped && raii::AuthedConnID::is_click_session(&self.session_key())) {
                     raii::AuthedConnID::check_remove_session(self.inner.id(), self.session_key());
@@ -5452,8 +5476,22 @@ impl Connection {
         } else {
             ipc::Data::Close
         };
+        // Lina Desk: a screen session the person allowed that was LOST (not ended) leaves its
+        // card and the phone's screen capture in place for the resume window, so the helper
+        // can come back by itself without Android asking for the screen again. The connection
+        // manager ends it when the window runs out or either side ends it.
         #[cfg(any(target_os = "android", target_os = "ios"))]
-        let data = ipc::Data::Close;
+        let data = if crate::lina_policy::keeps_capture_after_drop(
+            self.lost,
+            self.authorized && self.is_remote(),
+            raii::AuthedConnID::is_click_session(&self.session_key()),
+            self.permission_reduced,
+        ) {
+            log::info!("allowed session lost: the capture stays for the resume window");
+            ipc::Data::Disconnected
+        } else {
+            ipc::Data::Close
+        };
         self.tx_to_cm.send(data).ok();
         self.port_forward_socket.take();
         if let Some(mut mux) = self.port_forward_mux.take() {
