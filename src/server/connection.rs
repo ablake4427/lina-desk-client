@@ -777,6 +777,12 @@ impl Connection {
                             // sessions only; a Shell request always gets its own card.
                             if conn.is_remote() && !conn.permission_reduced {
                                 raii::AuthedConnID::approve_click_session(conn.session_key());
+                            } else {
+                                log::info!(
+                                    "allow not remembered: remote {}, permission narrowed {}",
+                                    conn.is_remote(),
+                                    conn.permission_reduced
+                                );
                             }
                             if !conn.send_logon_response_and_keep_alive().await {
                                 break;
@@ -832,6 +838,7 @@ impl Connection {
                                 // A resumed session starts from the default permissions, so
                                 // once the person narrows them a reconnect has to ask again.
                                 conn.permission_reduced = true;
+                                log::info!("permission {} narrowed: a reconnect asks again", name);
                                 raii::AuthedConnID::revoke_click_session(&conn.session_key());
                             }
                             if &name == "keyboard" {
@@ -2736,6 +2743,14 @@ impl Connection {
             .unwrap_or(false);
         if resumed {
             log::info!("resume the allowed session");
+        } else {
+            // Why the person is asked again: no entry (never allowed, ended, or closed by the
+            // helper), an entry that was narrowed, or one past its time.
+            log::info!(
+                "allowed session not resumed: known sessions {}, this one known {}",
+                sessions.len(),
+                sessions.contains_key(&self.session_key())
+            );
         }
         resumed
     }
