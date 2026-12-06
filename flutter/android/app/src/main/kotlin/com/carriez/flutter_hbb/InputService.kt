@@ -122,6 +122,14 @@ class InputService : AccessibilityService() {
         val x = max(0, _x)
         val y = max(0, _y)
 
+        // Lina Desk: a press or a release carries its own position. A click that arrives
+        // without a move before it (a window that has just come forward, or a session that
+        // just resumed) would otherwise land on the last position seen, or on 0,0.
+        if (mask == LEFT_DOWN || mask == LEFT_UP || mask == RIGHT_UP) {
+            mouseX = x * SCREEN_INFO.scale
+            mouseY = y * SCREEN_INFO.scale
+        }
+
         if (mask == 0 || mask == LEFT_MOVE) {
             val oldX = mouseX
             val oldY = mouseY
