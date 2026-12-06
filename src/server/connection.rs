@@ -2753,6 +2753,7 @@ impl Connection {
         }
         let mut sessions = SESSIONS.lock().unwrap();
         sessions.retain(|_, s| s.last_recv_time.lock().unwrap().elapsed() < s.timeout());
+        #[allow(unused_mut)]
         let mut resumed = sessions
             .get(&self.session_key())
             .map(|s| s.click_approved)
