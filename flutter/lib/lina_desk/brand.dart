@@ -28,6 +28,23 @@ class LinaDesk {
   static const String wantsFiles = 'Someone wants to send and receive files';
   static const String allowFiles =
       'Allow lets them see, copy, add and delete files on this device.';
+  // A Shell request is its own kind of request: it never shows the screen
+  // sentence (desk-11).
+  static const String wantsShell = 'Someone wants to run commands on this device';
+  static const String allowShell =
+      'Allow lets them type commands on this device and read the answers.';
+
+  static String wants({bool files = false, bool shell = false}) =>
+      shell ? wantsShell : (files ? wantsFiles : wantsScreen);
+
+  static String allows(
+          {bool files = false, bool shell = false, bool control = false}) =>
+      shell
+          ? allowShell
+          : (files
+              ? allowFiles
+              : (control ? allowScreenAndControl : allowScreenOnly));
+
   static const String scamWarning =
       'Only allow if you called this helper yourself. Xcode technologies SRL never calls you first.';
   static const String notSharingTitle = 'Not sharing yet';

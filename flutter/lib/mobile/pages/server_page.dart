@@ -639,7 +639,9 @@ class ConnectionManager extends StatelessWidget {
                 title: client.authorized
                     ? translate(client.isFileTransfer
                         ? "Transfer file"
-                        : "Share screen")
+                        : client.isTerminal
+                            ? "Run commands"
+                            : "Share screen")
                     : LinaDesk.helperName,
                 titleIcon: client.isFileTransfer
                     ? Icon(Icons.folder_outlined)
@@ -661,18 +663,16 @@ class ConnectionManager extends StatelessWidget {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                          client.isFileTransfer
-                                              ? LinaDesk.wantsFiles
-                                              : LinaDesk.wantsScreen,
+                                          LinaDesk.wants(
+                                              files: client.isFileTransfer,
+                                              shell: client.isTerminal),
                                           style:
                                               const TextStyle(fontSize: 16)),
                                       Text(
-                                          client.isFileTransfer
-                                              ? LinaDesk.allowFiles
-                                              : serverModel.inputOk
-                                                  ? LinaDesk
-                                                      .allowScreenAndControl
-                                                  : LinaDesk.allowScreenOnly,
+                                          LinaDesk.allows(
+                                              files: client.isFileTransfer,
+                                              shell: client.isTerminal,
+                                              control: serverModel.inputOk),
                                           style: const TextStyle(
                                               fontSize: 13,
                                               color: MyTheme.darkGray)),

@@ -56,6 +56,7 @@ const val LOGIN_REQUEST_NOTIFY_TITLE = "Support request"
 // desk-07: the notification names what is asked, like the card in the app.
 const val LOGIN_REQUEST_SCREEN_TEXT = "Someone wants to see your screen"
 const val LOGIN_REQUEST_FILES_TEXT = "Someone wants to send and receive files"
+const val LOGIN_REQUEST_SHELL_TEXT = "Someone wants to run commands on this device"
 // Lina Desk: sound (audio capture, voice calls) is never part of a session.
 const val LINA_DESK_NO_SOUND = true
 const val DEFAULT_NOTIFY_ID = 1
@@ -131,8 +132,11 @@ class MainService : Service() {
                     val peerId = jsonObject["peer_id"] as String
                     val authorized = jsonObject["authorized"] as Boolean
                     val isFileTransfer = jsonObject["is_file_transfer"] as Boolean
+                    val isTerminal = jsonObject.optBoolean("is_terminal", false)
                     val type = if (isFileTransfer) {
                         translate("Transfer file")
+                    } else if (isTerminal) {
+                        translate("Run commands")
                     } else {
                         translate("Share screen")
                     }
@@ -142,7 +146,7 @@ class MainService : Service() {
                         }
                         onClientAuthorizedNotification(id, type, username, peerId)
                     } else {
-                        loginRequestNotification(id, type, username, peerId, isFileTransfer)
+                        loginRequestNotification(id, type, username, peerId, isFileTransfer, isTerminal)
                     }
                 } catch (e: JSONException) {
                     e.printStackTrace()
@@ -938,14 +942,17 @@ class MainService : Service() {
         type: String,
         username: String,
         peerId: String,
-        isFileTransfer: Boolean
+        isFileTransfer: Boolean,
+        isTerminal: Boolean = false
     ) {
         val notification = notificationBuilder
             .setOngoing(false)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setContentTitle(LOGIN_REQUEST_NOTIFY_TITLE)
             .setContentText(
-                if (isFileTransfer) LOGIN_REQUEST_FILES_TEXT else LOGIN_REQUEST_SCREEN_TEXT
+                if (isFileTransfer) LOGIN_REQUEST_FILES_TEXT
+                else if (isTerminal) LOGIN_REQUEST_SHELL_TEXT
+                else LOGIN_REQUEST_SCREEN_TEXT
             )
             // .setStyle(MediaStyle().setShowActionsInCompactView(0, 1))
             // .addAction(R.drawable.check_blue, "check", genLoginRequestPendingIntent(true))
