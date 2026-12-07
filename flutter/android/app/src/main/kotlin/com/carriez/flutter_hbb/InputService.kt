@@ -782,6 +782,7 @@ class InputService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         ctx = this
+        Log.d(logTag, "service connected: input control is on")
         notifyInputState()
         val info = AccessibilityServiceInfo()
         if (Build.VERSION.SDK_INT >= 33) {
@@ -800,14 +801,18 @@ class InputService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        ctx = null
+        // Lina Desk: an old copy of the service that is shut down late must not switch off the
+        // copy that has already taken its place.
+        if (ctx === this) ctx = null
+        Log.d(logTag, "service destroyed, input control on: $isOpen")
         // Keep this fallback even though onUnbind usually notifies first.
         notifyInputState()
         super.onDestroy()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        ctx = null
+        if (ctx === this) ctx = null
+        Log.d(logTag, "service unbound, input control on: $isOpen")
         notifyInputState()
         return super.onUnbind(intent)
     }

@@ -188,6 +188,9 @@ class _ServerPageState extends State<ServerPage> {
     super.initState();
     _updateTimer = periodic_immediate(const Duration(seconds: 3), () async {
       await gFFI.serverModel.fetchID();
+      // Lina Desk: the switch follows Android's accessibility service even when the
+      // app was not told (or was told before it listened) that the person turned it on.
+      checkService();
     });
     gFFI.serverModel.checkAndroidPermission();
   }
