@@ -179,6 +179,10 @@ class MainService : Service() {
                     e.printStackTrace()
                 }
             }
+            "rust_log" -> {
+                // Lina Desk: the client's own log lines about a session, readable on the phone.
+                Log.d(logTag, "from rust: $arg1")
+            }
             "stop_capture" -> {
                 Log.d(logTag, "from rust:stop_capture")
                 stopCapture()
@@ -251,6 +255,7 @@ class MainService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        InputService.appContext = applicationContext
         Log.d(logTag,"MainService onCreate, sdk int:${Build.VERSION.SDK_INT} reuseVirtualDisplay:$reuseVirtualDisplay")
         FFI.init(this)
         HandlerThread("Service", Process.THREAD_PRIORITY_BACKGROUND).apply {

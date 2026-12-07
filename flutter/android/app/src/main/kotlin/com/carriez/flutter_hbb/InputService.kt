@@ -8,12 +8,15 @@ package com.carriez.flutter_hbb
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.graphics.Path
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import android.widget.EditText
 import android.view.accessibility.AccessibilityEvent
@@ -73,9 +76,36 @@ const val LONG_TAP_DELAY = 200L
 class InputService : AccessibilityService() {
 
     companion object {
+        // The copy of the service that is bound right now; input is injected through it.
         var ctx: InputService? = null
+
+        // Set by the activity, the main service and the service itself.
+        @Volatile
+        var appContext: Context? = null
+
+        // Lina Desk: "Input Control is on" means the person has the accessibility service switched
+        // on in Android's settings. Android also unbinds the service for a moment without the
+        // person doing anything (for example while a screen-reading tool such as the test
+        // phone's uiautomator is attached, or when it restarts the service); that must neither
+        // switch the app's Input Control off nor narrow an open session.
         val isOpen: Boolean
-            get() = ctx != null
+            get() = ctx != null || isEnabledInSettings()
+
+        fun isEnabledInSettings(): Boolean {
+            val c = appContext ?: return false
+            return try {
+                if (Settings.Secure.getInt(c.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 0) != 1) {
+                    return false
+                }
+                val list = Settings.Secure.getString(
+                    c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+                ) ?: return false
+                val me = ComponentName(c, InputService::class.java)
+                list.split(':').any { ComponentName.unflattenFromString(it.trim()) == me }
+            } catch (e: Exception) {
+                false
+            }
+        }
     }
 
     private fun notifyInputState() {
@@ -782,6 +812,7 @@ class InputService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         ctx = this
+        appContext = applicationContext
         Log.d(logTag, "service connected: input control is on")
         notifyInputState()
         val info = AccessibilityServiceInfo()
@@ -804,7 +835,7 @@ class InputService : AccessibilityService() {
         // Lina Desk: an old copy of the service that is shut down late must not switch off the
         // copy that has already taken its place.
         if (ctx === this) ctx = null
-        Log.d(logTag, "service destroyed, input control on: $isOpen")
+        Log.d(logTag, "service destroyed, bound copy: ${ctx != null}, input control on: $isOpen")
         // Keep this fallback even though onUnbind usually notifies first.
         notifyInputState()
         super.onDestroy()
@@ -812,7 +843,7 @@ class InputService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         if (ctx === this) ctx = null
-        Log.d(logTag, "service unbound, input control on: $isOpen")
+        Log.d(logTag, "service unbound, bound copy: ${ctx != null}, input control on: $isOpen")
         notifyInputState()
         return super.onUnbind(intent)
     }

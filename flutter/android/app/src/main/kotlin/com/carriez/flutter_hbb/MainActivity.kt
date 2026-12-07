@@ -78,6 +78,7 @@ class MainActivity : FlutterActivity() {
     private val audioRecordHandle = AudioRecordHandle(this, { false }, { isAudioStart })
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        InputService.appContext = applicationContext
         super.configureFlutterEngine(flutterEngine)
         if (MainService.isReady) {
             Intent(activity, MainService::class.java).also {

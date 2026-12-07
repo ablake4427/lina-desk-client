@@ -790,12 +790,18 @@ impl Connection {
                             // sessions only; a Shell request always gets its own card.
                             if conn.is_remote() && !conn.permission_reduced {
                                 raii::AuthedConnID::approve_click_session(conn.session_key());
+                                crate::lina_policy::phone_log("allow remembered: the session can resume after a drop");
                             } else {
                                 log::info!(
                                     "allow not remembered: remote {}, permission narrowed {}",
                                     conn.is_remote(),
                                     conn.permission_reduced
                                 );
+                                crate::lina_policy::phone_log(&format!(
+                                    "allow not remembered: remote {}, permission narrowed {}",
+                                    conn.is_remote(),
+                                    conn.permission_reduced
+                                ));
                             }
                             if !conn.send_logon_response_and_keep_alive().await {
                                 break;
@@ -852,6 +858,10 @@ impl Connection {
                                 // once the person narrows them a reconnect has to ask again.
                                 conn.permission_reduced = true;
                                 log::info!("permission {} narrowed: a reconnect asks again", name);
+                                crate::lina_policy::phone_log(&format!(
+                                    "permission {} switched off: this session no longer resumes after a drop",
+                                    name
+                                ));
                                 raii::AuthedConnID::revoke_click_session(&conn.session_key());
                             }
                             if &name == "keyboard" {
@@ -2769,6 +2779,12 @@ impl Connection {
             log::info!("allowed session not resumed: the screen capture is not running");
             resumed = false;
         }
+        crate::lina_policy::phone_log(&format!(
+            "login again: session id set {}, allowed session known {}, resumed {}",
+            self.lr.session_id != 0,
+            sessions.contains_key(&self.session_key()),
+            resumed
+        ));
         if resumed {
             log::info!("resume the allowed session");
         } else {
@@ -5493,8 +5509,17 @@ impl Connection {
             self.permission_reduced,
         ) {
             log::info!("allowed session lost: the capture stays for the resume window");
+            crate::lina_policy::phone_log("link lost: the capture stays for the resume window");
             ipc::Data::Disconnected
         } else {
+            crate::lina_policy::phone_log(&format!(
+                "session closed ({}): lost {}, screen session {}, allowed {}, narrowed {}",
+                reason,
+                self.lost,
+                self.authorized && self.is_remote(),
+                raii::AuthedConnID::is_click_session(&self.session_key()),
+                self.permission_reduced
+            ));
             ipc::Data::Close
         };
         self.tx_to_cm.send(data).ok();

@@ -143,6 +143,19 @@ pub fn shell_is_possible_on(os: &str) -> bool {
 /// without a new question).
 pub const DROP_RESUME_SECS: u64 = 120;
 
+/// Lina Desk (phone): writes a line about a session where the phone's own log can be read
+/// (logcat, tag LOG_SERVICE): the client's normal log goes to a file inside the app.
+pub fn phone_log(msg: &str) {
+    #[cfg(target_os = "android")]
+    {
+        let _ = scrap::android::call_main_service_set_by_name("rust_log", Some(msg), None);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = msg;
+    }
+}
+
 /// Whether the phone keeps its screen capture and the allowed entry after a connection ended.
 /// Only for a screen session the person allowed (not narrowed since) that was lost, not ended:
 /// an end by the person, by the helper, a refusal or a switched-off permission stops at once.
