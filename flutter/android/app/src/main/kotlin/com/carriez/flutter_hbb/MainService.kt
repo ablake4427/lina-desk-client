@@ -90,7 +90,14 @@ class MainService : Service() {
                     InputService.ctx?.onTouchInput(mask, x, y)
                 }
                 1 -> { // mouse
-                    InputService.ctx?.onMouseInput(mask, x, y)
+                    val input = InputService.ctx
+                    if (input == null) {
+                        if (mask == LEFT_DOWN || mask == LEFT_UP) {
+                            Log.d(logTag, "input service: mouse mask:$mask dropped, no bound copy of the input service")
+                        }
+                    } else {
+                        input.onMouseInput(mask, x, y)
+                    }
                 }
                 else -> {
                 }

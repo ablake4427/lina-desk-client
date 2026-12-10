@@ -152,12 +152,14 @@ class InputService : AccessibilityService() {
         val x = max(0, _x)
         val y = max(0, _y)
 
-        // Lina Desk: a press or a release carries its own position. A click that arrives
-        // without a move before it (a window that has just come forward, or a session that
-        // just resumed) would otherwise land on the last position seen, or on 0,0.
+        // Lina Desk (desk-19): a press or a release does NOT carry a position. The controller
+        // sends every press and release with x = 0, y = 0 (input_model.dart `processEventToPeer`:
+        // `if (type != '') { evt['x'] = '0'; evt['y'] = '0'; }`) and puts the pointer in place with
+        // a move sent just before it (also for the first press after the window comes forward).
+        // desk-15 took the press's own x/y here, which sent every click to 0,0 (the status bar
+        // corner), so no click ever reached the screen. The position is the last move's.
         if (mask == LEFT_DOWN || mask == LEFT_UP || mask == RIGHT_UP) {
-            mouseX = x * SCREEN_INFO.scale
-            mouseY = y * SCREEN_INFO.scale
+            Log.d(logTag, "mouse mask:$mask in x:$x y:$y, pointer at x:$mouseX y:$mouseY, scale:${SCREEN_INFO.scale}, screen:${SCREEN_INFO.width}x${SCREEN_INFO.height}")
         }
 
         if (mask == 0 || mask == LEFT_MOVE) {
